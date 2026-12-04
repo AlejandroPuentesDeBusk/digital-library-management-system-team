@@ -69,6 +69,9 @@ test.group('Books and Open Library', (group) => {
         title: 'The Hobbit',
         author: 'J.R.R. Tolkien',
         coverUrl: 'https://covers.openlibrary.org/b/id/42-M.jpg',
+        bookId: null,
+        availableCopies: null,
+        suggestedByMe: false,
       },
     ])
   })
