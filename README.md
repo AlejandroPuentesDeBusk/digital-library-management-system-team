@@ -53,7 +53,7 @@ Open Library provides metadata only (title, author, cover). The number of copies
 | Alejandro Puentes De Busk | [@AlejandroPuentesDeBusk](https://github.com/AlejandroPuentesDeBusk) | Project lead, integration and documentation | Repository and project structure, frontend–backend integration, README and technical documentation |
 | Edson Rodrigo Burciaga Govea | [@BurciagaGovea](https://github.com/BurciagaGovea) | Backend developer | AdonisJS API: controllers, services, validators, authentication and roles |
 | Emiliano Holguin Flores | [@EmilianoHolguin](https://github.com/EmilianoHolguin) | Frontend developer | Flutter client: screens, navigation, API client, loading and error states |
-| Oscar | [@Oscar2702](https://github.com/Oscar2702) | QA and testing | Test cases, automated tests (Japa and Flutter), evidence of the verification table |
+| Oscar Leonardo Perez Romero | [@Oscar2702](https://github.com/Oscar2702) | QA and testing | Test cases, automated tests (Japa and Flutter), evidence of the verification table |
 | Alan Mauricio Alvarado Martinez | [@AlanAlvarado76](https://github.com/AlanAlvarado76) | Database designer | MySQL schema, migrations, entity–relationship diagram and demo data |
 
 ## Technologies
@@ -180,8 +180,8 @@ Business rules enforced by the API:
 ### 1. Clone the repository
 
 ```bash
-git clone git@github.com:AlejandroPuentesDeBusk/digital-library-management-system.git
-cd digital-library-management-system
+git clone https://github.com/AlejandroPuentesDeBusk/digital-library-management-system-team.git
+cd digital-library-management-system-team
 ```
 
 ### 2. Create the database
