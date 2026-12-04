@@ -29,7 +29,7 @@ A full-stack library loan system: a **Flutter** client talks to our own **Adonis
 
 ## General description
 
-The Digital Library lets **students** browse the library catalog, search any book in Open Library, request loans and follow their own history. **Administrators** manage the catalog (add, edit and import books from Open Library), approve or reject loan requests, register returns, review users and read general statistics.
+The Digital Library lets **students** browse the library catalog, search any book in Open Library, request loans and follow their own history. **Administrators** manage the catalog (import books from Open Library, add, edit and delete books), approve or reject loan requests, register returns, review users and read general statistics.
 
 Open Library provides metadata only (title, author, cover). The number of copies the library owns, and every loan, live in our MySQL database. Approving a loan locks the book row inside a transaction, so the system can never lend more copies than it owns.
 
@@ -144,7 +144,7 @@ digital-library/
 | Module | Student | Administrator |
 |---|---|---|
 | Authentication | Register, sign in, sign out | Sign in, sign out |
-| Catalog | Browse, filter, see available copies, request a loan | Browse, add and edit books (copies can never drop below active loans) |
+| Catalog | Browse, filter, see available copies, request a loan | Browse, edit and delete books; **Import from Open Library** opens the search page; **Add manually** creates a book without Open Library (no cover) |
 | Open Library | Search by title or author | Search and import a work with its cover and number of copies |
 | Loans | Own history with status, due date and return date | Approve, reject, register returns, filter by status |
 | Users | — | List of accounts and roles |
@@ -156,6 +156,8 @@ Business rules enforced by the API:
 - Approving more loans than copies → `409 No copies available` (the book row is locked with `SELECT … FOR UPDATE`).
 - Returning a loan frees the copy immediately; approved loans are due in 14 days.
 - A work can be imported only once (`books.external_key` is unique) → `409 Book already imported`.
+- Copies can never be set below the number of copies currently on loan → `409 Copies below active loans`.
+- A book with pending or approved loans cannot be deleted → `409 Cannot delete a book with pending or active loans`. A book whose loans are all returned or rejected is deleted together with that finished history, in one transaction.
 - Open Library timeout (8 s), error or overload → `503 Book provider unavailable`; the local catalog keeps working.
 - Searches are cached for 5 minutes and spaced about 1 second apart to respect the public API.
 
@@ -318,6 +320,7 @@ Base URL: `http://localhost:3333/api`. Private routes need the header `Authoriza
 | GET | `/books/:id` | Authenticated | One book |
 | POST | `/books` | Administrator | Add a book |
 | PATCH | `/books/:id` | Administrator | Edit title, author or copies |
+| DELETE | `/books/:id` | Administrator | Delete a book without pending or active loans |
 | GET | `/external-books/search?q=` | Authenticated | Search Open Library (2–100 characters) |
 | POST | `/books/import` | Administrator | Import a work by key (`/works/OL…W`) with copies |
 | POST | `/loans` | Student | Request a loan (`{ "bookId": 1 }`) |
@@ -366,13 +369,13 @@ The Android emulator reaches your computer at `10.0.2.2`. Plain HTTP is allowed 
 
 ```bash
 cd backend
-node ace test          # 19 tests: unit + functional, on the digital_library_test database
+node ace test          # 24 tests: unit + functional, on the digital_library_test database
 npm run lint           # ESLint
 npm run typecheck      # TypeScript
 
 cd ../frontend
 flutter analyze        # static analysis, no issues
-flutter test           # 11 unit and widget tests
+flutter test           # 13 unit and widget tests
 ```
 
 Verification table from the practice guide, covered by the automated tests and checked against the running API:
@@ -397,6 +400,8 @@ Verification table from the practice guide, covered by the automated tests and c
 | **Administrator: loan requests** ![Loan requests](docs/screenshots/09-admin-loan-requests.png) | **Administrator: all loans** ![All loans](docs/screenshots/11-admin-all-loans.png) |
 | **Administrator: import from Open Library** ![Import dialog](docs/screenshots/16-admin-import-dialog.png) | **Administrator: dashboard** ![Dashboard](docs/screenshots/13-admin-dashboard.png) |
 | **Administrator: users** ![Users](docs/screenshots/12-admin-users.png) | **Administrator: edit book** ![Edit book](docs/screenshots/14-admin-edit-book.png) |
+| **Administrator: catalog with import, add and delete** ![Admin catalog](docs/screenshots/08-admin-catalog.png) | **Administrator: delete confirmation** ![Delete confirmation](docs/screenshots/19-admin-delete-confirm.png) |
+| **Delete refused: book has a pending loan (409)** ![Delete refused](docs/screenshots/20-admin-delete-blocked.png) | **Book deleted** ![Book deleted](docs/screenshots/21-admin-book-deleted.png) |
 
 All screenshots are in [`docs/screenshots`](docs/screenshots).
 
@@ -406,6 +411,6 @@ All screenshots are in [`docs/screenshots`](docs/screenshots).
 - **The database protects consistency.** Transactions with row locking and unique keys stop overbooking and duplicate imports even when two requests arrive at the same time; the client alone could not guarantee this.
 - **External APIs must be treated as unreliable.** Timeouts, caching and a controlled `503` keep the library usable when Open Library is slow or down, and the app never stores a book twice.
 - **Security belongs on the server.** Passwords are hashed, every private route checks the token, and roles are verified in the API on every request; the Flutter client only hides buttons.
-- **Consistent conventions and automated checks** (naming rules, formatters, linters and 30 automated tests) made the code readable and let us change it with confidence.
+- **Consistent conventions and automated checks** (naming rules, formatters, linters and 37 automated tests) made the code readable and let us change it with confidence.
 
 **Known limitations and next steps:** tokens are kept in memory (closing the app signs the user out), copies are counted rather than tracked individually, and lists return at most 200 rows without pagination. Next steps would be secure token storage, pagination, due-date reminders and deployment with HTTPS.
