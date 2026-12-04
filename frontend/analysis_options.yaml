@@ -1,0 +1,23 @@
+# Static analysis for the Flutter client.
+# `flutter analyze` must report no issues before every commit.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - web/**
+  language:
+    strict-casts: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    # Naming and style (Effective Dart)
+    - always_declare_return_types
+    - directives_ordering
+    - prefer_single_quotes
+    - prefer_final_locals
+    - sort_constructors_first
+    - unawaited_futures
+    - avoid_dynamic_calls
