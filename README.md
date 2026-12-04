@@ -29,7 +29,7 @@ A full-stack library loan system: a **Flutter** client talks to our own **Adonis
 
 ## General description
 
-The Digital Library lets **students** browse the library catalog, search any book in Open Library, request loans and follow their own history. **Administrators** manage the catalog (import books from Open Library, add, edit and delete books), approve or reject loan requests, register returns, review users and read general statistics.
+The Digital Library lets **students** browse the library catalog, search any book in Open Library, request loans, ask the library to add books it does not own yet, and follow their own history. **Administrators** manage the catalog (import books from Open Library, add, edit and delete books), review the books students asked for, approve or reject loan requests, register returns, review users and read general statistics.
 
 Open Library provides metadata only (title, author, cover). The number of copies the library owns, and every loan, live in our MySQL database. Approving a loan locks the book row inside a transaction, so the system can never lend more copies than it owns.
 
@@ -102,12 +102,12 @@ digital-library/
 │   └── screenshots/                 # Evidence of the working application
 ├── backend/                         # AdonisJS 6 + TypeScript REST API
 │   ├── app/
-│   │   ├── controllers/             # auth, users, books, external_books, loans, dashboard
+│   │   ├── controllers/             # auth, users, books, external_books, book_suggestions, loans, dashboard
 │   │   ├── exceptions/              # handler.ts, library_exception.ts
 │   │   ├── middleware/              # auth_middleware.ts, role_middleware.ts
-│   │   ├── models/                  # user.ts, book.ts, loan.ts
-│   │   ├── services/                # book_service.ts, loan_service.ts, open_library_service.ts
-│   │   └── validators/              # auth.ts, book.ts, loan.ts
+│   │   ├── models/                  # user.ts, book.ts, loan.ts, book_suggestion.ts
+│   │   ├── services/                # book, loan, open_library and book_suggestion services
+│   │   └── validators/              # auth.ts, book.ts, loan.ts, book_suggestion.ts
 │   ├── config/                      # cors.ts, database.ts, auth.ts…
 │   ├── database/
 │   │   ├── migrations/              # users, access tokens, role, books, loans
@@ -119,7 +119,7 @@ digital-library/
 └── frontend/                        # Flutter + Dart client
     ├── lib/
     │   ├── core/                    # api_client.dart, app_theme.dart, formatters.dart
-    │   ├── models/                  # app_user, book, loan, dashboard_stats
+    │   ├── models/                  # app_user, book, loan, book_suggestion, dashboard_stats
     │   ├── services/                # library_repository.dart (one method per endpoint)
     │   ├── screens/                 # login_screen, home_screen, views/
     │   ├── widgets/                 # book_cover, loan_tile, status_chip, dialogs…
@@ -145,7 +145,8 @@ digital-library/
 |---|---|---|
 | Authentication | Register, sign in, sign out | Sign in, sign out |
 | Catalog | Browse, filter, see available copies, request a loan | Browse, edit and delete books; **Import from Open Library** opens the search page; **Add manually** creates a book without Open Library (no cover) |
-| Open Library | Search by title or author | Search and import a work with its cover and number of copies |
+| Open Library | Search by title or author. Each result says whether the library has it: **Request loan** if it does, **Ask the library to add it** if it does not | Search and import a work with its cover and number of copies |
+| Suggestions | Ask once per book; the result then shows **Suggested** | See the books students asked for, grouped and sorted by how many students asked, with their names; **Import to catalog** or **Dismiss** |
 | Loans | Own history with status, due date and return date | Approve, reject, register returns, filter by status |
 | Users | — | List of accounts and roles |
 | Dashboard | — | Titles, copies, available copies, students and loans by status |
@@ -160,6 +161,8 @@ Business rules enforced by the API:
 - A book with pending or approved loans cannot be deleted → `409 Cannot delete a book with pending or active loans`. A book whose loans are all returned or rejected is deleted together with that finished history, in one transaction.
 - Open Library timeout (8 s), error or overload → `503 Book provider unavailable`; the local catalog keeps working.
 - Searches are cached for 5 minutes and spaced about 1 second apart to respect the public API.
+- A student can suggest a book only once and only if the library does not own it → `409 You already suggested this book` / `409 This book is already in the library`. The title, author and cover of a suggestion are read from Open Library, never taken from the client.
+- Importing a work marks every pending suggestion for it as imported; dismissing closes them without importing.
 
 ## Installation and configuration
 
@@ -255,6 +258,7 @@ Run `node ace migration:run` to create the tables. Migrations live in `backend/d
 | `…290_add_role_to_users_table` | `users.role` enum `student` / `admin`, default `student` |
 | `…291_create_books_table` | `books` with unique `external_key` |
 | `…292_create_loans_table` | `loans` with foreign keys and status indexes |
+| `…293_create_book_suggestions_table` | `book_suggestions`, unique per student and work |
 
 ### Entity–relationship diagram
 
@@ -263,6 +267,7 @@ erDiagram
   USERS ||--o{ LOANS : requests
   BOOKS ||--o{ LOANS : "is lent in"
   USERS ||--o{ AUTH_ACCESS_TOKENS : owns
+  USERS ||--o{ BOOK_SUGGESTIONS : suggests
 
   USERS {
     int id PK
@@ -299,9 +304,21 @@ erDiagram
     varchar hash
     timestamp expires_at
   }
+  BOOK_SUGGESTIONS {
+    int id PK
+    int user_id FK
+    varchar external_key "Open Library work key"
+    varchar title
+    varchar author
+    varchar cover_url
+    enum status "pending | imported | dismissed"
+    timestamp created_at
+    timestamp updated_at
+  }
 ```
 
 - `loans.user_id → users.id` (`ON DELETE CASCADE`), `loans.book_id → books.id` (`ON DELETE RESTRICT`).
+- `book_suggestions.user_id → users.id` (`ON DELETE CASCADE`); `UNIQUE(user_id, external_key)` stops a student from suggesting the same work twice. Suggestions link to books through `external_key`, because the book may not exist yet.
 - Indexes on `loans(book_id, status)` and `loans(user_id, status)` speed up the availability and history queries.
 - Copies are interchangeable: the system counts copies instead of tracking individual barcodes.
 
@@ -329,7 +346,10 @@ Base URL: `http://localhost:3333/api`. Private routes need the header `Authoriza
 | PATCH | `/loans/:id/approve` | Administrator | Approve a pending loan |
 | PATCH | `/loans/:id/reject` | Administrator | Reject a pending loan |
 | POST | `/loans/:id/return` | Administrator | Register the return of an approved loan |
-| GET | `/dashboard` | Administrator | Statistics |
+| POST | `/book-suggestions` | Student | Ask the library to add a work (`{ "key": "/works/OL…W" }`) |
+| GET | `/book-suggestions` | Administrator | Pending suggestions grouped by work |
+| PATCH | `/book-suggestions/:workId/dismiss` | Administrator | Dismiss every pending suggestion for a work (for example `OL27513W`) |
+| GET | `/dashboard` | Administrator | Statistics, including pending suggestions |
 
 Example:
 
@@ -369,13 +389,13 @@ The Android emulator reaches your computer at `10.0.2.2`. Plain HTTP is allowed 
 
 ```bash
 cd backend
-node ace test          # 24 tests: unit + functional, on the digital_library_test database
+node ace test          # 32 tests: unit + functional, on the digital_library_test database
 npm run lint           # ESLint
 npm run typecheck      # TypeScript
 
 cd ../frontend
 flutter analyze        # static analysis, no issues
-flutter test           # 13 unit and widget tests
+flutter test           # 15 unit and widget tests
 ```
 
 Verification table from the practice guide, covered by the automated tests and checked against the running API:
@@ -396,7 +416,9 @@ Verification table from the practice guide, covered by the automated tests and c
 |---|---|
 | **Sign in** ![Sign in](docs/screenshots/01-login.png) | **Form validation** ![Registration validation](docs/screenshots/02-register-validation.png) |
 | **Student catalog** ![Catalog](docs/screenshots/03-student-catalog.png) | **Duplicate request handled (409)** ![Duplicate request](docs/screenshots/04-duplicate-request-error.png) |
-| **Open Library search** ![Open Library search](docs/screenshots/06-open-library-search.png) | **My loans** ![My loans](docs/screenshots/07-my-loans.png) |
+| **Open Library search: request or suggest** ![Open Library search](docs/screenshots/23-student-search-actions.png) | **Book suggested** ![Book suggested](docs/screenshots/24-student-suggested.png) |
+| **My loans** ![My loans](docs/screenshots/07-my-loans.png) | **Administrator: suggestions from students** ![Suggestions](docs/screenshots/25-admin-suggestions.png) |
+| **Administrator: suggestion imported** ![Suggestion imported](docs/screenshots/26-admin-suggestion-imported.png) | |
 | **Administrator: loan requests** ![Loan requests](docs/screenshots/09-admin-loan-requests.png) | **Administrator: all loans** ![All loans](docs/screenshots/11-admin-all-loans.png) |
 | **Administrator: import from Open Library** ![Import dialog](docs/screenshots/16-admin-import-dialog.png) | **Administrator: dashboard** ![Dashboard](docs/screenshots/13-admin-dashboard.png) |
 | **Administrator: users** ![Users](docs/screenshots/12-admin-users.png) | **Administrator: edit book** ![Edit book](docs/screenshots/14-admin-edit-book.png) |
@@ -411,6 +433,6 @@ All screenshots are in [`docs/screenshots`](docs/screenshots).
 - **The database protects consistency.** Transactions with row locking and unique keys stop overbooking and duplicate imports even when two requests arrive at the same time; the client alone could not guarantee this.
 - **External APIs must be treated as unreliable.** Timeouts, caching and a controlled `503` keep the library usable when Open Library is slow or down, and the app never stores a book twice.
 - **Security belongs on the server.** Passwords are hashed, every private route checks the token, and roles are verified in the API on every request; the Flutter client only hides buttons.
-- **Consistent conventions and automated checks** (naming rules, formatters, linters and 37 automated tests) made the code readable and let us change it with confidence.
+- **Consistent conventions and automated checks** (naming rules, formatters, linters and 47 automated tests) made the code readable and let us change it with confidence.
 
 **Known limitations and next steps:** tokens are kept in memory (closing the app signs the user out), copies are counted rather than tracked individually, and lists return at most 200 rows without pagination. Next steps would be secure token storage, pagination, due-date reminders and deployment with HTTPS.
