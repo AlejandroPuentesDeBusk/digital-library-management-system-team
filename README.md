@@ -254,6 +254,55 @@ Run `node ace migration:run` to create the tables. Migrations live in `backend/d
 | `…291_create_books_table` | `books` with unique `external_key` |
 | `…292_create_loans_table` | `loans` with foreign keys and status indexes |
 
+### Entity–relationship diagram
+
+```mermaid
+erDiagram
+  USERS ||--o{ LOANS : requests
+  BOOKS ||--o{ LOANS : "is lent in"
+  USERS ||--o{ AUTH_ACCESS_TOKENS : owns
+
+  USERS {
+    int id PK
+    varchar full_name
+    varchar email UK
+    enum role "student | admin"
+    varchar password "scrypt hash"
+    timestamp created_at
+    timestamp updated_at
+  }
+  BOOKS {
+    int id PK
+    varchar title
+    varchar author
+    varchar external_key UK "Open Library work key"
+    varchar cover_url
+    int copies "unsigned"
+    timestamp created_at
+    timestamp updated_at
+  }
+  LOANS {
+    int id PK
+    int user_id FK
+    int book_id FK
+    enum status "pending | approved | rejected | returned"
+    timestamp due_at
+    timestamp returned_at
+    timestamp created_at
+    timestamp updated_at
+  }
+  AUTH_ACCESS_TOKENS {
+    int id PK
+    int tokenable_id FK
+    varchar hash
+    timestamp expires_at
+  }
+```
+
+- `loans.user_id → users.id` (`ON DELETE CASCADE`), `loans.book_id → books.id` (`ON DELETE RESTRICT`).
+- Indexes on `loans(book_id, status)` and `loans(user_id, status)` speed up the availability and history queries.
+- Copies are interchangeable: the system counts copies instead of tracking individual barcodes.
+
 ## REST API endpoints
 
 Base URL: `http://localhost:3333/api`. Private routes need the header `Authorization: Bearer <token>`.
