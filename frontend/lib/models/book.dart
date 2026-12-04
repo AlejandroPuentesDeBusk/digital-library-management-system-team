@@ -41,6 +41,9 @@ class ExternalBook {
     required this.title,
     required this.author,
     this.coverUrl,
+    this.bookId,
+    this.availableCopies,
+    this.suggestedByMe = false,
   });
 
   factory ExternalBook.fromJson(Map<String, dynamic> json) => ExternalBook(
@@ -48,10 +51,22 @@ class ExternalBook {
     title: json['title'] as String,
     author: json['author'] as String,
     coverUrl: json['coverUrl'] as String?,
+    bookId: json['bookId'] as int?,
+    availableCopies: json['availableCopies'] as int?,
+    suggestedByMe: (json['suggestedByMe'] as bool?) ?? false,
   );
 
   final String key;
   final String title;
   final String author;
   final String? coverUrl;
+
+  /// Local catalog id when the library already owns this work.
+  final int? bookId;
+  final int? availableCopies;
+
+  /// True when the signed-in student already asked the library to add it.
+  final bool suggestedByMe;
+
+  bool get isInLibrary => bookId != null;
 }

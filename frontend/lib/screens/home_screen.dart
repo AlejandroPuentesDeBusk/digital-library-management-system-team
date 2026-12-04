@@ -7,6 +7,7 @@ import 'views/dashboard_view.dart';
 import 'views/discover_view.dart';
 import 'views/loan_requests_view.dart';
 import 'views/my_loans_view.dart';
+import 'views/suggestions_view.dart';
 import 'views/users_view.dart';
 
 typedef _Section = ({String label, IconData icon, Widget view});
@@ -66,6 +67,11 @@ class _HomeScreenState extends State<HomeScreen> {
           label: 'Requests',
           icon: Icons.fact_check_outlined,
           view: LoanRequestsView(repository: repository),
+        ),
+        (
+          label: 'Suggestions',
+          icon: Icons.lightbulb_outline,
+          view: SuggestionsView(repository: repository),
         ),
         (
           label: 'Users',

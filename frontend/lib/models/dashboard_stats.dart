@@ -7,6 +7,7 @@ class DashboardStats {
     required this.availableCopies,
     required this.students,
     required this.admins,
+    required this.pendingSuggestions,
     required this.loans,
   });
 
@@ -18,6 +19,7 @@ class DashboardStats {
       availableCopies: json['availableCopies'] as int,
       students: json['students'] as int,
       admins: json['admins'] as int,
+      pendingSuggestions: (json['pendingSuggestions'] as int?) ?? 0,
       loans: {
         for (final status in LoanStatus.values)
           status: (loans[status.name] as int?) ?? 0,
@@ -30,5 +32,8 @@ class DashboardStats {
   final int availableCopies;
   final int students;
   final int admins;
+
+  /// Distinct books students asked the library to add.
+  final int pendingSuggestions;
   final Map<LoanStatus, int> loans;
 }

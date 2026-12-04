@@ -8,7 +8,10 @@ import '../../widgets/book_cover.dart';
 import '../../widgets/book_form_dialog.dart';
 import '../../widgets/feedback.dart';
 
-/// Searches Open Library through our API. Administrators can import results.
+/// Searches Open Library through our API.
+///
+/// Students can request a loan when the library owns the book, or ask the
+/// library to add it. Administrators import results into the catalog.
 class DiscoverView extends StatefulWidget {
   const DiscoverView({super.key, required this.repository, required this.user});
 
@@ -22,7 +25,14 @@ class DiscoverView extends StatefulWidget {
 class _DiscoverViewState extends State<DiscoverView> {
   final _searchController = TextEditingController();
   Future<List<ExternalBook>>? _results;
+
+  /// Changes made in this session, shown without searching again.
   final Set<String> _importedKeys = {};
+  final Set<String> _suggestedKeys = {};
+  final Set<int> _requestedBookIds = {};
+  String? _busyKey;
+
+  bool get _isAdmin => widget.user.isAdmin;
 
   @override
   void dispose() {
@@ -39,26 +49,115 @@ class _DiscoverViewState extends State<DiscoverView> {
     setState(() => _results = widget.repository.searchOpenLibrary(query));
   }
 
-  Future<void> _import(ExternalBook book) async {
-    final copies = await askCopies(context, book.title);
-    if (copies == null) {
-      return;
-    }
+  Future<void> _run(
+    ExternalBook book,
+    Future<void> Function() action,
+    void Function() onSuccess,
+    String message,
+  ) async {
+    setState(() => _busyKey = book.key);
     try {
-      await widget.repository.importBook(book.key, copies: copies);
+      await action();
       if (mounted) {
-        setState(() => _importedKeys.add(book.key));
-        showFeedback(context, '"${book.title}" added to the catalog');
+        setState(onSuccess);
+        showFeedback(context, message);
       }
     } catch (error) {
       if (mounted) {
         showFeedback(context, error.toString(), isError: true);
       }
+    } finally {
+      if (mounted) {
+        setState(() => _busyKey = null);
+      }
     }
+  }
+
+  Future<void> _import(ExternalBook book) async {
+    final copies = await askCopies(context, book.title);
+    if (copies == null) {
+      return;
+    }
+    await _run(
+      book,
+      () => widget.repository.importBook(book.key, copies: copies),
+      () => _importedKeys.add(book.key),
+      '"${book.title}" added to the catalog',
+    );
+  }
+
+  Future<void> _suggest(ExternalBook book) => _run(
+    book,
+    () => widget.repository.suggestBook(book.key),
+    () => _suggestedKeys.add(book.key),
+    'Thanks! The librarian will review your suggestion for "${book.title}".',
+  );
+
+  Future<void> _requestLoan(ExternalBook book) => _run(
+    book,
+    () => widget.repository.requestLoan(book.bookId!),
+    () => _requestedBookIds.add(book.bookId!),
+    'Loan requested for "${book.title}". An administrator will review it.',
+  );
+
+  Widget _actionFor(ExternalBook book) {
+    final isBusy = _busyKey == book.key;
+
+    if (_isAdmin) {
+      if (book.isInLibrary || _importedKeys.contains(book.key)) {
+        return const _StatusLabel(icon: Icons.check, text: 'In catalog');
+      }
+      return FilledButton.tonalIcon(
+        onPressed: isBusy ? null : () => _import(book),
+        icon: const Icon(Icons.download, size: 18),
+        label: const Text('Import'),
+      );
+    }
+
+    if (book.isInLibrary) {
+      final requested = _requestedBookIds.contains(book.bookId);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'In our library · ${book.availableCopies} available',
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: Theme.of(context).colorScheme.primary),
+          ),
+          const SizedBox(height: 6),
+          requested
+              ? const _StatusLabel(icon: Icons.check, text: 'Requested')
+              : FilledButton.tonal(
+                  onPressed: isBusy ? null : () => _requestLoan(book),
+                  child: const Text('Request loan'),
+                ),
+        ],
+      );
+    }
+
+    if (book.suggestedByMe || _suggestedKeys.contains(book.key)) {
+      return const _StatusLabel(
+        icon: Icons.mark_email_read_outlined,
+        text: 'Suggested',
+      );
+    }
+    return OutlinedButton.icon(
+      onPressed: isBusy ? null : () => _suggest(book),
+      icon: const Icon(Icons.lightbulb_outline, size: 18),
+      label: const Text('Ask the library to add it'),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final introduction = _isAdmin
+        ? 'Find any book in Open Library and import it into the catalog.\n'
+              'Books requested by students are on the Suggestions page.'
+        : 'Search any book in Open Library.\n'
+              'If the library has it, request a loan; if not, ask the library '
+              'to add it.';
+
     return Column(
       children: [
         Padding(
@@ -84,12 +183,7 @@ class _DiscoverViewState extends State<DiscoverView> {
         ),
         Expanded(
           child: _results == null
-              ? const MessageView(
-                  icon: Icons.public,
-                  message:
-                      'Find any book in the Open Library catalog.\n'
-                      'Results show metadata only; copies live in our catalog.',
-                )
+              ? MessageView(icon: Icons.public, message: introduction)
               : AsyncContent<List<ExternalBook>>(
                   future: _results!,
                   onRetry: _search,
@@ -100,15 +194,10 @@ class _DiscoverViewState extends State<DiscoverView> {
                     padding: const EdgeInsets.all(16),
                     itemCount: books.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final book = books[index];
-                      return _ResultTile(
-                        book: book,
-                        canImport: widget.user.isAdmin,
-                        isImported: _importedKeys.contains(book.key),
-                        onImport: () => _import(book),
-                      );
-                    },
+                    itemBuilder: (context, index) => _ResultTile(
+                      book: books[index],
+                      action: _actionFor(books[index]),
+                    ),
                   ),
                 ),
         ),
@@ -118,17 +207,10 @@ class _DiscoverViewState extends State<DiscoverView> {
 }
 
 class _ResultTile extends StatelessWidget {
-  const _ResultTile({
-    required this.book,
-    required this.canImport,
-    required this.isImported,
-    required this.onImport,
-  });
+  const _ResultTile({required this.book, required this.action});
 
   final ExternalBook book;
-  final bool canImport;
-  final bool isImported;
-  final VoidCallback onImport;
+  final Widget action;
 
   @override
   Widget build(BuildContext context) {
@@ -155,20 +237,23 @@ class _ResultTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (canImport)
-              isImported
-                  ? const Chip(
-                      avatar: Icon(Icons.check, size: 18),
-                      label: Text('Imported'),
-                    )
-                  : FilledButton.tonalIcon(
-                      onPressed: onImport,
-                      icon: const Icon(Icons.download, size: 18),
-                      label: const Text('Import'),
-                    ),
+            const SizedBox(width: 12),
+            action,
           ],
         ),
       ),
     );
+  }
+}
+
+class _StatusLabel extends StatelessWidget {
+  const _StatusLabel({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Chip(avatar: Icon(icon, size: 18), label: Text(text));
   }
 }

@@ -51,6 +51,11 @@ class _DashboardViewState extends State<DashboardView> {
             stats.loans[LoanStatus.returned]!,
           ),
           (Icons.block, 'Rejected', stats.loans[LoanStatus.rejected]!),
+          (
+            Icons.lightbulb_outline,
+            'Book suggestions',
+            stats.pendingSuggestions,
+          ),
         ];
 
         return RefreshIndicator(

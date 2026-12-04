@@ -1,6 +1,7 @@
 import '../core/api_client.dart';
 import '../models/app_user.dart';
 import '../models/book.dart';
+import '../models/book_suggestion.dart';
 import '../models/dashboard_stats.dart';
 import '../models/loan.dart';
 
@@ -108,6 +109,18 @@ class LibraryRepository {
   Future<void> rejectLoan(int id) => _api.patch('/loans/$id/reject');
 
   Future<void> registerReturn(int id) => _api.post('/loans/$id/return');
+
+  // ---- Book suggestions -----------------------------------------------
+
+  /// A student asks the library to add an Open Library work.
+  Future<void> suggestBook(String key) =>
+      _api.post('/book-suggestions', {'key': key});
+
+  Future<List<BookSuggestion>> fetchSuggestions() async =>
+      _toList(await _api.get('/book-suggestions'), BookSuggestion.fromJson);
+
+  Future<void> dismissSuggestion(BookSuggestion suggestion) =>
+      _api.patch('/book-suggestions/${suggestion.workId}/dismiss');
 
   // ---- Administration -------------------------------------------------
 
