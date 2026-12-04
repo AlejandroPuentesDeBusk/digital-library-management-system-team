@@ -375,6 +375,18 @@ flutter analyze        # static analysis, no issues
 flutter test           # 11 unit and widget tests
 ```
 
+Verification table from the practice guide, covered by the automated tests and checked against the running API:
+
+| Test | Input | Expected result | Result |
+|---|---|---|---|
+| Login | Valid demo credentials | Token and profile | ✅ 200 |
+| Authorization | Student tries `POST /api/books` | 403 | ✅ 403 |
+| External search | `q=the hobbit` | Normalized metadata or controlled 503 | ✅ 200 (503 when the provider fails) |
+| Duplicate request | Same student and book twice | 409 | ✅ 409 |
+| Inventory | Approve more requests than copies | 409 | ✅ 409 |
+| Return | Approved loan | Returned status and freed capacity | ✅ 200, next request can be approved |
+| Privacy | Student requests `GET /api/loans` | 403 | ✅ 403 |
+
 ## Screenshots
 
 | | |
