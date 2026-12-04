@@ -64,6 +64,37 @@ void main() {
     );
   });
 
+  test('deleting a book sends DELETE and accepts an empty 204', () async {
+    late http.BaseRequest sent;
+    final client = MockClient((request) async {
+      sent = request;
+      return http.Response('', 204);
+    });
+    final repository = LibraryRepository(ApiClient(httpClient: client));
+
+    await repository.deleteBook(5);
+
+    expect(sent.method, 'DELETE');
+    expect(sent.url.path, endsWith('/books/5'));
+  });
+
+  test('a book with active loans cannot be deleted', () async {
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'message': 'Cannot delete a book with pending or active loans',
+        }),
+        409,
+      ),
+    );
+    final repository = LibraryRepository(ApiClient(httpClient: client));
+
+    expect(
+      () => repository.deleteBook(1),
+      throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 409)),
+    );
+  });
+
   test('validation errors use the first field message', () {
     final message = ApiClient.errorMessageFrom({
       'errors': [

@@ -31,6 +31,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const double _wideLayoutBreakpoint = 840;
 
+  /// Position of the "Open Library" section for both roles.
+  static const int _openLibraryIndex = 1;
+
   int _selectedIndex = 0;
 
   List<_Section> get _sections {
@@ -40,7 +43,12 @@ class _HomeScreenState extends State<HomeScreen> {
       (
         label: 'Catalog',
         icon: Icons.menu_book_outlined,
-        view: CatalogView(repository: repository, user: user),
+        view: CatalogView(
+          repository: repository,
+          user: user,
+          onOpenLibrary: () =>
+              setState(() => _selectedIndex = _openLibraryIndex),
+        ),
       ),
       (
         label: 'Open Library',

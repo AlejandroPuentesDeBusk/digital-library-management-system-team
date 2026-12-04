@@ -74,6 +74,9 @@ class LibraryRepository {
     }) as Map<String, dynamic>,
   );
 
+  /// Fails with 409 when the book has pending or active loans.
+  Future<void> deleteBook(int id) => _api.delete('/books/$id');
+
   Future<List<ExternalBook>> searchOpenLibrary(String query) async {
     final encoded = Uri.encodeQueryComponent(query);
     return _toList(

@@ -8,12 +8,21 @@ import '../../widgets/book_cover.dart';
 import '../../widgets/book_form_dialog.dart';
 import '../../widgets/feedback.dart';
 
-/// Local catalog. Students request loans; administrators add and edit books.
+/// Local catalog. Students request loans; administrators add, edit,
+/// import and delete books.
 class CatalogView extends StatefulWidget {
-  const CatalogView({super.key, required this.repository, required this.user});
+  const CatalogView({
+    super.key,
+    required this.repository,
+    required this.user,
+    required this.onOpenLibrary,
+  });
 
   final LibraryRepository repository;
   final AppUser user;
+
+  /// Opens the Open Library search page, where books are imported.
+  final VoidCallback onOpenLibrary;
 
   @override
   State<CatalogView> createState() => _CatalogViewState();
@@ -78,6 +87,45 @@ class _CatalogViewState extends State<CatalogView> {
     );
   }
 
+  Future<void> _deleteBook(Book book) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.delete_outline),
+        title: const Text('Delete book?'),
+        content: SizedBox(
+          width: 380,
+          child: Text(
+            '"${book.title}" will be removed from the catalog, together with '
+            'its returned and rejected loan history. This cannot be undone.\n\n'
+            'Books with pending or active loans cannot be deleted.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    await _save(
+      () => widget.repository.deleteBook(book.id),
+      '"${book.title}" deleted',
+    );
+  }
+
   Future<void> _save(Future<Object?> Function() action, String success) async {
     try {
       await action();
@@ -125,12 +173,19 @@ class _CatalogViewState extends State<CatalogView> {
                 ),
               ),
               const SizedBox(width: 12),
-              if (widget.user.isAdmin)
+              if (widget.user.isAdmin) ...[
                 FilledButton.icon(
-                  onPressed: _addBook,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add book'),
+                  onPressed: widget.onOpenLibrary,
+                  icon: const Icon(Icons.travel_explore),
+                  label: const Text('Import from Open Library'),
                 ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _addBook,
+                  icon: const Icon(Icons.edit_note),
+                  label: const Text('Add manually'),
+                ),
+              ],
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: _reload,
@@ -169,6 +224,7 @@ class _CatalogViewState extends State<CatalogView> {
                   isBusy: _busyBookId == visible[index].id,
                   onRequest: () => _requestLoan(visible[index]),
                   onEdit: () => _editBook(visible[index]),
+                  onDelete: () => _deleteBook(visible[index]),
                 ),
               );
             },
@@ -186,6 +242,7 @@ class _BookCard extends StatelessWidget {
     required this.isBusy,
     required this.onRequest,
     required this.onEdit,
+    required this.onDelete,
   });
 
   final Book book;
@@ -193,6 +250,7 @@ class _BookCard extends StatelessWidget {
   final bool isBusy;
   final VoidCallback onRequest;
   final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -232,19 +290,33 @@ class _BookCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              child: isAdmin
-                  ? OutlinedButton.icon(
+            if (isAdmin)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
                       onPressed: onEdit,
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       label: const Text('Edit'),
-                    )
-                  : FilledButton.tonal(
-                      onPressed: isBusy ? null : onRequest,
-                      child: Text(isBusy ? 'Requesting…' : 'Request loan'),
                     ),
-            ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Delete',
+                    onPressed: onDelete,
+                    color: theme.colorScheme.error,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ],
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonal(
+                  onPressed: isBusy ? null : onRequest,
+                  child: Text(isBusy ? 'Requesting…' : 'Request loan'),
+                ),
+              ),
           ],
         ),
       ),

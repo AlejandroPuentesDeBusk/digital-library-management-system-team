@@ -55,7 +55,7 @@ class _BookFormDialogState extends State<BookFormDialog> {
     final isEditing = widget.book != null;
 
     return AlertDialog(
-      title: Text(isEditing ? 'Edit book' : 'Add book'),
+      title: Text(isEditing ? 'Edit book' : 'Add book manually'),
       content: SizedBox(
         width: 360,
         child: Form(
