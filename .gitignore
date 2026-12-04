@@ -1,0 +1,17 @@
+# Each app (backend/, frontend/) has its own .gitignore.
+# These rules cover the repository root.
+
+# Operating system and editors
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Local tooling
+.claude/
+.playwright-mcp/
+
+# Secrets (never commit real credentials)
+.env
+.env.local
+*.pem
