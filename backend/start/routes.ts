@@ -50,6 +50,9 @@ router
             router
               .patch('/books/:id', [BooksController, 'update'])
               .where('id', router.matchers.number())
+            router
+              .delete('/books/:id', [BooksController, 'destroy'])
+              .where('id', router.matchers.number())
             router.get('/loans', [LoansController, 'index'])
             router
               .patch('/loans/:id/approve', [LoansController, 'approve'])

@@ -29,6 +29,12 @@ export default class BooksController {
     return this.books.update(Number(params.id), changes)
   }
 
+  /** DELETE /api/books/:id — administrators only. */
+  async destroy({ params, response }: HttpContext) {
+    await this.books.delete(Number(params.id))
+    return response.noContent()
+  }
+
   /** POST /api/books/import — administrators only. */
   async import({ request, response }: HttpContext) {
     const { key, copies } = await request.validateUsing(importBookValidator)

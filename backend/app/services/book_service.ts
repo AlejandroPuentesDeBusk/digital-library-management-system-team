@@ -2,7 +2,7 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import Book from '#models/book'
-import Loan from '#models/loan'
+import Loan, { ACTIVE_LOAN_STATUSES } from '#models/loan'
 import LibraryException from '#exceptions/library_exception'
 import OpenLibraryService from '#services/open_library_service'
 
@@ -58,6 +58,33 @@ export default class BookService {
     })
 
     return this.find(id)
+  }
+
+  /**
+   * Removes a book from the catalog. A book with pending or approved loans
+   * cannot be deleted; its finished loans (returned or rejected) are removed
+   * with it in the same transaction.
+   */
+  async delete(id: number): Promise<void> {
+    await db.transaction(async (trx) => {
+      const book = await Book.query({ client: trx }).where('id', id).forUpdate().first()
+      if (!book) {
+        throw LibraryException.notFound('Book not found')
+      }
+
+      const activeLoans = await Loan.query({ client: trx })
+        .where('book_id', id)
+        .whereIn('status', ACTIVE_LOAN_STATUSES)
+        .forUpdate()
+        .select('id')
+      if (activeLoans.length > 0) {
+        throw LibraryException.conflict('Cannot delete a book with pending or active loans')
+      }
+
+      await Loan.query({ client: trx }).where('book_id', id).delete()
+      book.useTransaction(trx)
+      await book.delete()
+    })
   }
 
   /** Copies a work from Open Library into the local catalog. */
