@@ -17,6 +17,10 @@ const BooksController = () => import('#controllers/books_controller')
 const ExternalBooksController = () => import('#controllers/external_books_controller')
 const LoansController = () => import('#controllers/loans_controller')
 const DashboardController = () => import('#controllers/dashboard_controller')
+const BookSuggestionsController = () => import('#controllers/book_suggestions_controller')
+
+/** Open Library work id inside a URL, for example "OL27482W". */
+const WORK_ID = /^OL\d+W$/
 
 router.get('/', async () => ({ name: 'Digital Library API', status: 'ok' }))
 
@@ -38,7 +42,10 @@ router
 
         // Students only
         router
-          .post('/loans', [LoansController, 'store'])
+          .group(() => {
+            router.post('/loans', [LoansController, 'store'])
+            router.post('/book-suggestions', [BookSuggestionsController, 'store'])
+          })
           .use(middleware.role({ roles: ['student'] }))
 
         // Administrators only
@@ -63,6 +70,10 @@ router
             router
               .post('/loans/:id/return', [LoansController, 'markReturned'])
               .where('id', router.matchers.number())
+            router.get('/book-suggestions', [BookSuggestionsController, 'index'])
+            router
+              .patch('/book-suggestions/:workId/dismiss', [BookSuggestionsController, 'dismiss'])
+              .where('workId', WORK_ID)
             router.get('/dashboard', [DashboardController, 'show'])
           })
           .use(middleware.role({ roles: ['admin'] }))

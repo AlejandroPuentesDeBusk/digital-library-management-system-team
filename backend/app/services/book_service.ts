@@ -2,6 +2,7 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import Book from '#models/book'
+import BookSuggestion from '#models/book_suggestion'
 import Loan, { ACTIVE_LOAN_STATUSES } from '#models/loan'
 import LibraryException from '#exceptions/library_exception'
 import OpenLibraryService from '#services/open_library_service'
@@ -107,6 +108,11 @@ export default class BookService {
         coverUrl: external.coverUrl,
         copies,
       })
+      // Students who asked for this work see it as part of the library now.
+      await BookSuggestion.query()
+        .where('external_key', external.key)
+        .where('status', 'pending')
+        .update({ status: 'imported' })
       return { ...book.serialize(), availableCopies: book.copies }
     } catch (error) {
       // Two admins importing the same work at once: the UNIQUE index decides.
